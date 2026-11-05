@@ -11,7 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    if ($username === '' || $password === '') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $error = 'Invalid session token. Please refresh and try again.';
+    } elseif ($username === '' || $password === '') {
         $error = 'Please enter both username and password.';
     } else {
         $pdo  = getDB();
@@ -26,14 +28,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$username]);
         $user = $stmt->fetch();
 
-        // NOTE: passwords in your DB are plain-text ('1234').
-        // For production you should use password_hash() & password_verify().
-        if ($user && $user['Password'] === $password) {
-            $_SESSION['user_id']   = $user['Login_ID'];
-            $_SESSION['emp_id']    = $user['Emp_ID'];
-            $_SESSION['username']  = $user['Username'];
-            $_SESSION['user_name'] = $user['EmployeeName'];
-            $_SESSION['role']      = $user['Role'];
+        if ($user && verifyPassword($password, (string)$user['Password'])) {
+            // Upgrade legacy plain-text passwords transparently to password_hash()
+            if (passwordNeedsMigration((string)$user['Password'])) {
+                try {
+                    $newHash = password_hash($password, PASSWORD_DEFAULT);
+                    $pdo->prepare("UPDATE login SET Password = ? WHERE Login_ID = ?")
+                        ->execute([$newHash, $user['Login_ID']]);
+                } catch (PDOException $e) {
+                    error_log('Password hash upgrade skipped: ' . $e->getMessage());
+                }
+            }
+
+            session_regenerate_id(true);
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            $_SESSION['user_id']    = $user['Login_ID'];
+            $_SESSION['emp_id']     = $user['Emp_ID'];
+            $_SESSION['username']   = $user['Username'];
+            $_SESSION['user_name']  = $user['EmployeeName'];
+            $_SESSION['role']       = $user['Role'];
             redirect('dashboard.php');
         } else {
             $error = 'Invalid username or password.';
@@ -104,6 +117,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg-page);color:var(--text-b
     <?php endif; ?>
 
     <form method="POST" action="login.php" autocomplete="off">
+      <?= csrfField() ?>
       <div>
         <label class="form-label">Username</label>
         <div class="input-wrap">
