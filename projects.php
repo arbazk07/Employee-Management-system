@@ -6,7 +6,11 @@ requireLogin();
 $pdo = getDB();
 
 // ── POST: Add / Edit ────────────────────────────────────
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['role'] === 'admin') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SESSION['role'] ?? '') === 'admin') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        setFlash('error', 'Invalid security token. Please try again.');
+        redirect('projects.php');
+    }
     $action  = $_POST['action'] ?? '';
     $name    = trim($_POST['name'] ?? '');
     $number  = (int)($_POST['number'] ?? 0);
@@ -16,12 +20,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['role'] === 'admin') {
         if ($action === 'add') {
             $pdo->prepare("INSERT INTO project (Name, Number, Dept_ID) VALUES (?,?,?)")
                 ->execute([$name, $number ?: null, $dept_id]);
-            setFlash('success', "Project <strong>" . htmlspecialchars($name) . "</strong> created.");
+            setFlash('success', "Project <strong>" . e($name) . "</strong> created.");
         } elseif ($action === 'edit') {
             $proj_id = (int)($_POST['proj_id'] ?? 0);
             $pdo->prepare("UPDATE project SET Name=?, Number=?, Dept_ID=? WHERE Proj_ID=?")
                 ->execute([$name, $number ?: null, $dept_id, $proj_id]);
-            setFlash('success', "Project <strong>" . htmlspecialchars($name) . "</strong> updated.");
+            setFlash('success', "Project <strong>" . e($name) . "</strong> updated.");
         }
     }
     redirect('projects.php');
@@ -192,6 +196,7 @@ $page_sub    = 'Track active projects, hours, and assigned staff.';
       <button class="modal-close" onclick="document.getElementById('projModal').classList.remove('open')">×</button>
     </div>
     <form method="POST" action="projects.php">
+      <?= csrfField() ?>
       <div class="modal-body">
         <input type="hidden" name="action" id="proj-action" value="add">
         <input type="hidden" name="proj_id" id="proj-id">
@@ -291,8 +296,8 @@ function showTeam(projId, projName) {
       let html = `<table class="assign-table"><thead><tr><th>Employee</th><th>Department</th><th>Hours</th></tr></thead><tbody>`;
       data.forEach(m => {
         html += `<tr>
-          <td><div class="emp-cell"><div class="emp-av av-blue" style="font-size:10px;">${m.initials}</div>${m.Name}</div></td>
-          <td style="color:var(--text-muted);">${m.DeptName||'—'}</td>
+          <td><div class="emp-cell"><div class="emp-av av-blue" style="font-size:10px;">${escapeHtml(m.initials)}</div>${escapeHtml(m.Name)}</div></td>
+          <td style="color:var(--text-muted);">${escapeHtml(m.DeptName||'—')}</td>
           <td><span class="badge-up">${parseFloat(m.Hours).toFixed(1)} hrs</span></td>
         </tr>`;
       });

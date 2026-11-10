@@ -10,8 +10,17 @@ $flash = null;
 $depts = $pdo->query("SELECT Dept_ID, Name FROM department ORDER BY Name")->fetchAll();
 $all_emps = $pdo->query("SELECT Emp_ID, Name FROM employee ORDER BY Name")->fetchAll();
 
-// ── Handle POST: Add / Edit employee ────────────────────
+// ── Handle POST: Add / Edit employee (Admin only + CSRF) ──
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        setFlash('error', 'Unauthorized: admin privileges are required.');
+        redirect('employees.php');
+    }
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        setFlash('error', 'Invalid security token. Please try again.');
+        redirect('employees.php');
+    }
+
     $action = $_POST['action'] ?? '';
 
     if ($action === 'add' || $action === 'edit') {
@@ -23,17 +32,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$name || !$email) {
             setFlash('error', 'Name and email are required.');
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            setFlash('error', 'Please provide a valid email address.');
         } else {
             try {
                 if ($action === 'add') {
                     $stmt = $pdo->prepare("INSERT INTO employee (Name,Email,Address,Dept_ID,Supervisor_ID) VALUES (?,?,?,?,?)");
                     $stmt->execute([$name,$email,$address,$dept_id,$sup_id]);
-                    setFlash('success', "Employee <strong>" . htmlspecialchars($name) . "</strong> added successfully.");
+                    setFlash('success', "Employee <strong>" . e($name) . "</strong> added successfully.");
                 } else {
                     $emp_id = (int)($_POST['emp_id'] ?? 0);
+                    if ($sup_id !== null && (int)$sup_id === $emp_id) {
+                        $sup_id = null; // prevent self-referencing supervisor cycle
+                    }
                     $stmt = $pdo->prepare("UPDATE employee SET Name=?,Email=?,Address=?,Dept_ID=?,Supervisor_ID=? WHERE Emp_ID=?");
                     $stmt->execute([$name,$email,$address,$dept_id,$sup_id,$emp_id]);
-                    setFlash('success', "Employee <strong>" . htmlspecialchars($name) . "</strong> updated successfully.");
+                    setFlash('success', "Employee <strong>" . e($name) . "</strong> updated successfully.");
                 }
             } catch (PDOException $e) {
                 setFlash('error', 'Error: Email may already be in use.');
@@ -180,6 +194,7 @@ $page_sub    = 'Manage staff records, roles, and assignments.';
       <button class="modal-close" onclick="closeModal()">×</button>
     </div>
     <form method="POST" action="employees.php" id="empForm" novalidate>
+      <?= csrfField() ?>
       <div class="modal-body">
         <input type="hidden" name="action" id="form-action" value="add">
         <input type="hidden" name="emp_id" id="form-emp-id">
@@ -350,7 +365,7 @@ function showDependents(empId, empName) {
         return;
       }
       let html = `<table class="table" style="width:100%;font-size:13px;"><thead><tr><th>Name</th><th>Relationship</th></tr></thead><tbody>`;
-      data.forEach(d => { html += `<tr><td>${d.Name}</td><td style="color:var(--text-muted);">${d.Relationship||'—'}</td></tr>`; });
+      data.forEach(d => { html += `<tr><td>${escapeHtml(d.Name)}</td><td style="color:var(--text-muted);">${escapeHtml(d.Relationship||'—')}</td></tr>`; });
       html += '</tbody></table>';
       document.getElementById('dep-modal-body').innerHTML = html;
     });

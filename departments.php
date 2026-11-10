@@ -6,7 +6,11 @@ requireLogin();
 $pdo = getDB();
 
 // ── POST: Add / Edit ────────────────────────────────────
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['role']==='admin') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SESSION['role'] ?? '') === 'admin') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        setFlash('error', 'Invalid security token. Please try again.');
+        redirect('departments.php');
+    }
     $action  = $_POST['action'] ?? '';
     $name    = trim($_POST['name'] ?? '');
     $mgr_id  = $_POST['manager_id'] ?: null;
@@ -14,11 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['role']==='admin') {
     if ($name) {
         if ($action === 'add') {
             $pdo->prepare("INSERT INTO department (Name,Manager_ID,Employee_Number) VALUES (?,?,0)")->execute([$name,$mgr_id]);
-            setFlash('success', "Department <strong>" . htmlspecialchars($name) . "</strong> created.");
+            setFlash('success', "Department <strong>" . e($name) . "</strong> created.");
         } elseif ($action === 'edit') {
             $dept_id = (int)($_POST['dept_id'] ?? 0);
             $pdo->prepare("UPDATE department SET Name=?,Manager_ID=? WHERE Dept_ID=?")->execute([$name,$mgr_id,$dept_id]);
-            setFlash('success', "Department <strong>" . htmlspecialchars($name) . "</strong> updated.");
+            setFlash('success', "Department <strong>" . e($name) . "</strong> updated.");
         }
     }
     redirect('departments.php');
@@ -171,6 +175,7 @@ $page_sub    = 'Manage divisions and their managers.';
       <button class="modal-close" onclick="document.getElementById('deptModal').classList.remove('open')">×</button>
     </div>
     <form method="POST" action="departments.php">
+      <?= csrfField() ?>
       <div class="modal-body">
         <input type="hidden" name="action" id="dept-action" value="add">
         <input type="hidden" name="dept_id" id="dept-id">
