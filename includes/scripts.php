@@ -20,22 +20,35 @@ const entTip = {
   bodyFont:{family:'Inter',size:12},
   padding:10,cornerRadius:6,boxPadding:6,usePointStyle:true
 };
+/* Shared HTML escaping & CSRF token for AJAX mutations */
+const EMS_CSRF_TOKEN = <?= json_encode(csrfToken()) ?>;
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 /* SweetAlert2 shared delete helper */
 function confirmDelete(url, name, entity, onSuccess) {
+  const safeName = escapeHtml(name);
+  const safeEntity = escapeHtml(entity);
   Swal.fire({
-    title: `Remove ${entity}`,
-    html: `Are you sure you want to remove <strong>${name}</strong>? This action cannot be undone.`,
+    title: `Remove ${safeEntity}`,
+    html: `Are you sure you want to remove <strong>${safeName}</strong>? This action cannot be undone.`,
     icon:'warning', iconColor:'#EF4444',
     showCancelButton:true,
     confirmButtonText:'Delete Record', cancelButtonText:'Cancel',
     reverseButtons:true, focusCancel:true
   }).then(r => {
     if (!r.isConfirmed) return;
-    fetch(url, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'confirm=1'})
+    const body = new URLSearchParams({ confirm: '1', csrf_token: EMS_CSRF_TOKEN });
+    fetch(url, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:body.toString()})
       .then(res => res.json())
       .then(data => {
         if (data.success) {
-          Swal.fire({title:'Deleted',html:`<strong>${name}</strong> has been removed.`,icon:'success',iconColor:'#10B981',confirmButtonText:'Close',timer:2500,timerProgressBar:true})
+          Swal.fire({title:'Deleted',html:`<strong>${safeName}</strong> has been removed.`,icon:'success',iconColor:'#10B981',confirmButtonText:'Close',timer:2500,timerProgressBar:true})
             .then(() => { if(onSuccess) onSuccess(); else location.reload(); });
         } else {
           Swal.fire({title:'Error',text:data.message||'Could not delete record.',icon:'error',iconColor:'#EF4444'});
