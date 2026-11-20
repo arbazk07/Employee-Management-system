@@ -273,12 +273,13 @@ You will be automatically redirected to the login page.
 
 ## 🔒 Security Notes
 
-- All database queries use **PDO prepared statements** — protected against SQL injection
-- User input is sanitized with `htmlspecialchars()` before output — XSS protection
-- Pages are protected with `requireLogin()` / `requireAdmin()` session checks
-- AJAX delete endpoints verify admin role before executing
-
-> ⚠️ **Passwords in the demo database are plain-text (`1234`).** For a production deployment, replace with `password_hash()` on insert and `password_verify()` on login. The `config.php` includes a comment marking where to do this.
+- All database queries use **PDO prepared statements** (`ATTR_EMULATE_PREPARES => false`) — protected against SQL injection.
+- **CSRF protection**: per-session `csrf_token` validated across login, employee/department/project forms, and AJAX delete endpoints.
+- **RBAC enforcement**: admin role checks enforced server-side on all employee, department, and project mutations (`employees.php`, `departments.php`, `projects.php`, and `delete_*.php`).
+- **Session & password hardening**: `HttpOnly` + `SameSite=Lax` session cookies, `session_regenerate_id(true)` on login, and `password_verify()` with automatic migration of legacy plain-text seed passwords to `password_hash()`.
+- **Environment-based DB config**: reads `EMS_DB_HOST`, `EMS_DB_NAME`, `EMS_DB_USER`, `EMS_DB_PASS` (see `.env.example`) with XAMPP defaults.
+- **XSS protection**: server-side `e()` escaping plus client-side `escapeHtml()` in AJAX modals and SweetAlert dialogs.
+- **Automated CI**: GitHub Actions runs `php -l` syntax checks across all PHP files and executes `tests/HelpersTest.php`.
 
 ---
 
